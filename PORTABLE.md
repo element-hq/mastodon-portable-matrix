@@ -40,3 +40,20 @@ PORTABLE_AP_NEW_ACCOUNT=$PWD/portable/new-account.sh cargo test -p matrix-sdk-po
 # two browsers, one account on each server, through the column
 PLAYWRIGHT=path/to/node_modules/playwright node matrix-sdk/e2e.mjs
 ```
+
+## Other networks
+
+With `PORTABLE_BRIDGE` set to the handle of a portable-matrix bridge (the
+rig sets `bridge@a.masto.localhost`), the column also takes Matrix IDs
+(`@user:server`): Matrix users, and atproto users as
+`@<did plc id>:plc.atproto.invalid`. The bridge is an ordinary account
+here; give it a token and run it with its ActivityPub side:
+
+```sh
+portable/new-account.sh a bridge     # its token
+portable-bridge --ap-server http://localhost:3080 --ap-acct bridge@a.masto.localhost --ap-token <token> ...
+node matrix-sdk/interop.mjs          # a new account on b that waits to be invited, accepts and says hello
+```
+
+The rig turns request limits off (`portable/rig.rb`): a bridge relays
+everything through one token.

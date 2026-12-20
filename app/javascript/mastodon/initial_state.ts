@@ -34,6 +34,8 @@ interface InitialStateMeta {
   single_user_mode: boolean;
   source_url: string;
   streaming_api_base_url: string;
+  /** The handle of a bridge to other networks for hadron chats (PORTABLE.md). */
+  portable_bridge?: string;
   local_live_feed_access: 'public' | 'authenticated' | 'disabled';
   remote_live_feed_access: 'public' | 'authenticated' | 'disabled';
   local_topic_feed_access: 'public' | 'authenticated';
@@ -166,6 +168,8 @@ export const languages = initialState?.languages.map((lang) => {
     lang[2],
   ] as InitialStateLanguage;
 });
+
+export const portableBridge = getMeta('portable_bridge');
 
 export function getAccessToken(): string | undefined {
   return getMeta('access_token');

@@ -3,9 +3,10 @@
 # A confirmed account with a token, for the rig: prints
 # {"acct":…,"token":…,"password":…}. Run by new-account.sh.
 name = ENV['NAME'].presence || "u#{SecureRandom.hex(4)}"
-account = Account.create!(username: name)
+# An account that exists (the bridge's, say) gets another token.
+account = Account.find_local(name) || Account.create!(username: name)
 password = 'portable-rig-pw'
-user = User.new(email: "#{name}@example.com", password: password, account: account, agreement: true, approved: true, confirmed_at: Time.now.utc, bypass_registration_checks: true)
+user = account.user || User.new(email: "#{name}@example.com", password: password, account: account, agreement: true, approved: true, confirmed_at: Time.now.utc, bypass_registration_checks: true)
 user.save!(validate: false)
 user.update_columns(approved: true)
 app = Doorkeeper::Application.find_or_create_by!(name: 'portable rig', redirect_uri: 'urn:ietf:wg:oauth:2.0:oob', scopes: 'read write')

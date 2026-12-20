@@ -10,7 +10,7 @@ import { Column } from 'mastodon/components/column';
 import { ColumnHeader } from 'mastodon/components/column_header';
 import { useAccount } from 'mastodon/hooks/useAccount';
 import { useCurrentAccountId } from 'mastodon/hooks/useAccountId';
-import { domain, getAccessToken } from 'mastodon/initial_state';
+import { domain, getAccessToken, portableBridge } from 'mastodon/initial_state';
 
 import type { Chat, Core, Message, RoomInfo } from './types';
 
@@ -74,6 +74,7 @@ const Encrypted: React.FC<{ multiColumn: boolean }> = ({ multiColumn }) => {
           server: window.location.origin,
           acct: `${username}@${domain}`,
           token: getAccessToken() ?? '',
+          bridge: portableBridge ?? undefined,
         }),
       )
       .then(setChat)
@@ -109,7 +110,8 @@ const Encrypted: React.FC<{ multiColumn: boolean }> = ({ multiColumn }) => {
     (e: React.SyntheticEvent) => {
       e.preventDefault();
       if (!chat || !handle) return;
-      const peer = handle.replace(/^@/, '');
+      // user@domain, or the Matrix ID of someone on another network.
+      const peer = handle.includes(':') ? handle : handle.replace(/^@/, '');
       setError(undefined);
       // Someone already in the room is invited to it; otherwise a new chat.
       (roomId ? chat.invite(roomId, peer) : chat.chatWith(peer).then(open))
@@ -194,7 +196,9 @@ const Encrypted: React.FC<{ multiColumn: boolean }> = ({ multiColumn }) => {
           <input
             className='setting-text'
             data-testid='encrypted-handle-input'
-            placeholder={room ? 'Add user@domain' : 'Chat with user@domain'}
+            placeholder={
+              room ? 'Add user@domain' : 'Chat with user@domain or @user:server'
+            }
             value={handle}
             onChange={onHandle}
           />

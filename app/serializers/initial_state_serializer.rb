@@ -123,6 +123,7 @@ class InitialStateSerializer < ActiveModel::Serializer
       sso_redirect: sso_redirect,
       status_page_url: Setting.status_page_url,
       streaming_api_base_url: Rails.configuration.x.streaming_api_base_url,
+      portable_bridge: ENV.fetch('PORTABLE_BRIDGE', nil),
       title: instance_presenter.title,
       landing_page: Setting.landing_page,
       trends_enabled: Setting.trends,

@@ -6984,9 +6984,9 @@ function ubrn_uniffi_matrix_sdk_ffi_fn_method_client_photon_atproto_publish_iden
   const ret = wasm.ubrn_uniffi_matrix_sdk_ffi_fn_method_client_photon_atproto_publish_identity(ptr);
   return BigInt.asUintN(64, ret);
 }
-function ubrn_uniffi_matrix_sdk_ffi_fn_method_client_photon_connect_activitypub(ptr, server, acct, token) {
-  const val4 = BigInt.asIntN(64, ptr);
-  let ptr0, len0, ptr1, len1, ptr2, len2;
+function ubrn_uniffi_matrix_sdk_ffi_fn_method_client_photon_connect_activitypub(ptr, server, acct, token, bridge) {
+  const val5 = BigInt.asIntN(64, ptr);
+  let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
   try {
     ptr0 = passArray8ToWasm0(server, wasm.__wbindgen_malloc);
     len0 = WASM_VECTOR_LEN;
@@ -6994,7 +6994,12 @@ function ubrn_uniffi_matrix_sdk_ffi_fn_method_client_photon_connect_activitypub(
     len1 = WASM_VECTOR_LEN;
     ptr2 = passArray8ToWasm0(token, wasm.__wbindgen_malloc);
     len2 = WASM_VECTOR_LEN;
+    ptr3 = passArray8ToWasm0(bridge, wasm.__wbindgen_malloc);
+    len3 = WASM_VECTOR_LEN;
   } catch (e) {
+    if (ptr3) {
+      wasm.__wbindgen_free(ptr3, len3 * 1, 1);
+    }
     if (ptr2) {
       wasm.__wbindgen_free(ptr2, len2 * 1, 1);
     }
@@ -7006,7 +7011,7 @@ function ubrn_uniffi_matrix_sdk_ffi_fn_method_client_photon_connect_activitypub(
     }
     throw e;
   }
-  const ret = wasm.ubrn_uniffi_matrix_sdk_ffi_fn_method_client_photon_connect_activitypub(val4, ptr0, len0, ptr1, len1, ptr2, len2);
+  const ret = wasm.ubrn_uniffi_matrix_sdk_ffi_fn_method_client_photon_connect_activitypub(val5, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
   return BigInt.asUintN(64, ret);
 }
 function ubrn_uniffi_matrix_sdk_ffi_fn_method_client_photon_connect_atproto(ptr, pds, plc, did, access_jwt, bridge, notify) {
@@ -82782,10 +82787,11 @@ var Client = class extends UniffiAbstractObject {
    * portable patch), `acct` its handle (`alice@example.social`), `token`
    * an OAuth token of that server with the `read` and `write` scopes.
    * The restored session's user id must be
-   * `@alice=example.social:activitypub.invalid`. Call before
+   * `@alice=example.social:activitypub.invalid`. `bridge` is the handle
+   * of a bridge to users of other networks, if any. Call before
    * `photon_enable`.
    */
-  async photonConnectActivitypub(server, acct, token, asyncOpts_) {
+  async photonConnectActivitypub(server, acct, token, bridge, asyncOpts_) {
     return await uniffiRustCallAsync(
       /*rustCaller:*/
       uniffiCaller8,
@@ -82795,7 +82801,8 @@ var Client = class extends UniffiAbstractObject {
           uniffiTypeClientObjectFactory.clonePointer(this),
           FfiConverterString8.lower(server, nativeModule8().rustbuffer_alloc),
           FfiConverterString8.lower(acct, nativeModule8().rustbuffer_alloc),
-          FfiConverterString8.lower(token, nativeModule8().rustbuffer_alloc)
+          FfiConverterString8.lower(token, nativeModule8().rustbuffer_alloc),
+          FfiConverterOptionalString3.lower(bridge, nativeModule8().rustbuffer_alloc)
         );
       },
       /*pollFunc:*/
@@ -87306,7 +87313,7 @@ function uniffiEnsureInitialized8() {
   if (nativeModule8().ubrn_uniffi_matrix_sdk_ffi_checksum_method_client_photon_atproto_publish_identity() !== 13881) {
     throw new UniffiInternalError.ApiChecksumMismatch("uniffi_matrix_sdk_ffi_checksum_method_client_photon_atproto_publish_identity");
   }
-  if (nativeModule8().ubrn_uniffi_matrix_sdk_ffi_checksum_method_client_photon_connect_activitypub() !== 64650) {
+  if (nativeModule8().ubrn_uniffi_matrix_sdk_ffi_checksum_method_client_photon_connect_activitypub() !== 35303) {
     throw new UniffiInternalError.ApiChecksumMismatch("uniffi_matrix_sdk_ffi_checksum_method_client_photon_connect_activitypub");
   }
   if (nativeModule8().ubrn_uniffi_matrix_sdk_ffi_checksum_method_client_photon_connect_atproto() !== 26004) {
@@ -89286,6 +89293,8 @@ async function uniffiInitAsync() {
 var DOMAIN = "activitypub.invalid";
 var NO_HOMESERVER = "http://127.0.0.1:9";
 var userOf = (peer) => {
+  if (peer.startsWith("@") && !peer.slice(1).includes("@"))
+    return peer;
   const [name, domain] = peer.replace(/^@/, "").toLowerCase().split("@");
   return `@${name}=${(domain ?? "").replace(":", "/")}:${DOMAIN}`;
 };
@@ -89295,7 +89304,9 @@ function deviceIdFor(acct) {
   let id = localStorage.getItem(key);
   if (!id) {
     const bytes = crypto.getRandomValues(new Uint8Array(10));
-    id = Array.from(bytes, (b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[b % 26]).join("");
+    id = Array.from(bytes, (b) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[b % 26]).join(
+      ""
+    );
     localStorage.setItem(key, id);
   }
   return id;
@@ -89382,7 +89393,12 @@ async function begin(options) {
     oauthData: void 0,
     slidingSyncVersion: 2 /* Stable */
   });
-  await client.photonConnectActivitypub(server, acct, token);
+  await client.photonConnectActivitypub(
+    server,
+    acct,
+    token,
+    options.bridge
+  );
   client.photonSetArbiterRooms(false);
   const syncService = await client.syncService().withOfflineMode().finish();
   syncService.roomListService();
@@ -89538,6 +89554,8 @@ async function begin(options) {
       onChange();
     },
     async canChat(peer) {
+      if (userOf(peer) === peer)
+        return Boolean(options.bridge);
       const url = `${server}/api/v1/portable/devices?acct=${encodeURIComponent(peer.replace(/^@/, ""))}`;
       try {
         const listed = await (await fetch(url, { headers: { authorization: `Bearer ${token}` } })).json();

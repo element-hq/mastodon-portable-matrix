@@ -10,6 +10,11 @@ export interface Options {
   acct: string;
   /** The web client's API token. */
   token: string;
+  /**
+   * The handle of a portable-matrix bridge: with one, chats can include
+   * Matrix users (and whoever else it bridges), named by their Matrix ID.
+   */
+  bridge?: string;
 }
 
 export interface RoomInfo {
@@ -68,4 +73,6 @@ export interface Chat {
   recoveryKey(): string | undefined;
 }
 
-export interface Core { start(options: Options): Promise<Chat> }
+export interface Core {
+  start(options: Options): Promise<Chat>;
+}

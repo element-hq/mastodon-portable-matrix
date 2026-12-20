@@ -38,8 +38,13 @@ const DOMAIN = 'activitypub.invalid';
 /** No homeserver: nothing listens here. */
 const NO_HOMESERVER = 'http://127.0.0.1:9';
 
-/* People are handles (user@domain) to the app and Matrix IDs to the SDK. */
+/*
+ * People are handles (user@domain) to the app and Matrix IDs to the SDK.
+ * Someone on another network, reached through the bridge, is a Matrix ID
+ * (@user:server) to both.
+ */
 const userOf = (peer: string) => {
+  if (peer.startsWith('@') && !peer.slice(1).includes('@')) return peer;
   const [name, domain] = peer.replace(/^@/, '').toLowerCase().split('@');
   return `@${name}=${(domain ?? '').replace(':', '/')}:${DOMAIN}`;
 };
@@ -168,7 +173,7 @@ async function begin(options: Options): Promise<Chat> {
     oauthData: undefined,
     slidingSyncVersion: SlidingSyncVersion.Stable,
   });
-  await client.photonConnectActivitypub(server, acct, token);
+  await client.photonConnectActivitypub(server, acct, token, options.bridge);
   // No homeserver, so no arbiter: forks resolve by epoch id.
   client.photonSetArbiterRooms(false);
   // Built for what it sets up (the event cache); never started, as there is
@@ -365,6 +370,9 @@ async function begin(options: Options): Promise<Chat> {
     },
 
     async canChat(peer) {
+      // ponytail: taken on trust; the invite fails if the bridge cannot
+      // find them.
+      if (userOf(peer) === peer) return Boolean(options.bridge);
       const url = `${server}/api/v1/portable/devices?acct=${encodeURIComponent(peer.replace(/^@/, ''))}`;
       try {
         const listed = (await (
