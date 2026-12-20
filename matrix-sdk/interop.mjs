@@ -28,7 +28,8 @@ console.log(`account @${name}@${domain}`);
 const browser = await chromium.launch({ headless: !process.env.HEADED });
 const context = await browser.newContext({
   ignoreHTTPSErrors: true,
-  viewport: { width: 1100, height: 800 },
+  // A window someone is looking at takes the window's own size.
+  viewport: process.env.HEADED ? null : { width: 1100, height: 800 },
 });
 const page = await context.newPage();
 page.on('pageerror', (e) => console.log(`pageerror ${e.message}`));
