@@ -16,8 +16,10 @@ class CreatePortableRecords < ActiveRecord::Migration[8.0]
     create_table :portable_letters do |t|
       t.bigint :account_id, null: false, index: true
       t.string :sender, null: false
+      t.string :uri, null: false
       t.text :body, null: false
       t.datetime :created_at, null: false
+      t.index [:account_id, :uri]
     end
   end
 end

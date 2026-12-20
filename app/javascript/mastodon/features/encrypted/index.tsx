@@ -1,16 +1,24 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 
 import { defineMessages, useIntl } from 'react-intl';
 
 import { Helmet } from '@unhead/react/helmet';
 
+import ArrowBackIcon from '@/material-icons/400-24px/arrow_back.svg?react';
 import LockIcon from '@/material-icons/400-24px/lock-fill.svg?react';
 import { Button } from 'mastodon/components/button';
 import { Column } from 'mastodon/components/column';
 import { ColumnHeader } from 'mastodon/components/column_header';
+import { IconButton } from 'mastodon/components/icon_button';
 import { useAccount } from 'mastodon/hooks/useAccount';
 import { useCurrentAccountId } from 'mastodon/hooks/useAccountId';
-import { domain, getAccessToken, portableBridge } from 'mastodon/initial_state';
+import {
+  domain,
+  getAccessToken,
+  portableAtproto,
+  portableBridge,
+  portablePlc,
+} from 'mastodon/initial_state';
 
 import type { Chat, Core, Message, RoomInfo } from './types';
 
@@ -42,13 +50,96 @@ function loadCore(): Promise<Core> {
   return loading;
 }
 
+/*
+ * Mastodon has no chat view (its private mentions are a list of threads of
+ * posts), so the list of chats borrows that list's look and the lists
+ * page's form, and a chat is bubbles in the theme's own colours.
+ */
+// ponytail: the column's own strings are not translatable, and the bubbles
+// are styled inline; both want doing properly before anyone but a demo
+// sees it.
 const pad = { padding: 15 };
 const row = { display: 'flex', gap: 8, marginBottom: 12 };
-
-/*
- * ponytail: the column's own strings are not translatable, and it is styled
- * inline; both want doing properly before anyone but a demo sees it.
- */
+const top = { borderTop: '1px solid var(--color-border-primary)' };
+const bar: React.CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 10,
+  padding: '10px 15px',
+};
+const names: React.CSSProperties = {
+  flex: 1,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+};
+const thread: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 4,
+  padding: 15,
+  minHeight: 240,
+};
+const bubble: React.CSSProperties = {
+  maxWidth: '75%',
+  padding: '8px 12px',
+  borderRadius: 18,
+  overflowWrap: 'anywhere',
+  fontSize: 15,
+  lineHeight: '20px',
+};
+const mine: React.CSSProperties = {
+  ...bubble,
+  alignSelf: 'flex-end',
+  background: 'var(--color-bg-brand-base)',
+  color: 'var(--color-text-on-brand-base)',
+};
+const theirs: React.CSSProperties = {
+  ...bubble,
+  alignSelf: 'flex-start',
+  background: 'var(--color-bg-secondary)',
+  color: 'var(--color-text-primary)',
+};
+const label: React.CSSProperties = {
+  marginTop: 8,
+  paddingInlineStart: 12,
+  fontSize: 13,
+  color: 'var(--color-text-secondary)',
+};
+const item: React.CSSProperties = {
+  width: '100%',
+  textAlign: 'start',
+  background: 'transparent',
+  borderWidth: '0 0 1px',
+  color: 'inherit',
+  font: 'inherit',
+  cursor: 'pointer',
+};
+const initial: React.CSSProperties = {
+  width: 46,
+  height: 46,
+  borderRadius: '50%',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  fontSize: 20,
+  fontWeight: 600,
+  background: 'var(--color-bg-brand-softest)',
+  color: 'var(--color-text-brand)',
+};
+const grow = { flex: '1 1 auto' };
+const wide: React.CSSProperties = {
+  width: '100%',
+  boxSizing: 'border-box',
+  padding: '9px 12px',
+  borderRadius: 8,
+  border: '1px solid var(--color-border-primary)',
+  background: 'var(--color-bg-secondary)',
+  color: 'var(--color-text-primary)',
+  fontSize: 15,
+};
+const primary = { color: 'var(--color-text-primary)' };
+const secondary = { color: 'var(--color-text-secondary)', fontSize: 15 };
 const Encrypted: React.FC<{ multiColumn: boolean }> = ({ multiColumn }) => {
   const intl = useIntl();
   const username = useAccount(useCurrentAccountId())?.username;
@@ -75,6 +166,8 @@ const Encrypted: React.FC<{ multiColumn: boolean }> = ({ multiColumn }) => {
           acct: `${username}@${domain}`,
           token: getAccessToken() ?? '',
           bridge: portableBridge ?? undefined,
+          plc: portablePlc ?? undefined,
+          atproto: portableAtproto ?? undefined,
         }),
       )
       .then(setChat)
@@ -110,8 +203,7 @@ const Encrypted: React.FC<{ multiColumn: boolean }> = ({ multiColumn }) => {
     (e: React.SyntheticEvent) => {
       e.preventDefault();
       if (!chat || !handle) return;
-      // user@domain, or the Matrix ID of someone on another network.
-      const peer = handle.includes(':') ? handle : handle.replace(/^@/, '');
+      const peer = handle.trim();
       setError(undefined);
       // Someone already in the room is invited to it; otherwise a new chat.
       (roomId ? chat.invite(roomId, peer) : chat.chatWith(peer).then(open))
@@ -157,10 +249,10 @@ const Encrypted: React.FC<{ multiColumn: boolean }> = ({ multiColumn }) => {
   const room = rooms.find((r) => r.id === roomId);
   let body;
   if (!chat) {
-    body = <p>{error ? '' : 'Starting…'}</p>;
+    body = <p style={pad}>{error ? '' : 'Starting…'}</p>;
   } else if (chat.locked()) {
     body = (
-      <form onSubmit={unlock}>
+      <form onSubmit={unlock} style={pad}>
         <p style={{ marginBottom: 12 }}>
           This account has encrypted chats on another device. Enter its recovery
           key to use them here, or leave it empty to start again without them.
@@ -180,75 +272,125 @@ const Encrypted: React.FC<{ multiColumn: boolean }> = ({ multiColumn }) => {
       </form>
     );
   } else {
-    body = (
+    body = room ? (
       <>
-        {room && (
-          <p style={{ marginBottom: 12 }}>
-            <Button onClick={back} secondary compact>
-              Back
-            </Button>{' '}
-            <strong data-testid='encrypted-members'>
-              {room.others.join(', ')}
-            </strong>
-          </p>
-        )}
-        <form onSubmit={start} style={row}>
-          <input
-            className='setting-text'
-            data-testid='encrypted-handle-input'
-            placeholder={
-              room ? 'Add user@domain' : 'Chat with user@domain or @user:server'
-            }
-            value={handle}
-            onChange={onHandle}
+        <div style={bar}>
+          <IconButton
+            icon='back'
+            iconComponent={ArrowBackIcon}
+            title='Back'
+            onClick={back}
           />
-          <Button type='submit' compact data-testid='encrypted-handle-btn'>
-            {room ? 'Add' : 'Chat'}
+          <strong data-testid='encrypted-members' style={names}>
+            {room.others.join(', ')}
+          </strong>
+        </div>
+        <div data-testid='encrypted-messages' style={thread}>
+          {shown.map((m, i) => {
+            const before = shown[i - 1];
+            const named = !m.mine && (before?.mine ?? true);
+            return (
+              <Fragment key={m.key}>
+                {(named || (!m.mine && before?.sender !== m.sender)) && (
+                  <span style={label}>{m.sender}</span>
+                )}
+                <div
+                  style={m.mine ? mine : theirs}
+                  title={new Date(m.ts).toLocaleString()}
+                >
+                  {m.body ?? <em>Unable to decrypt</em>}
+                </div>
+              </Fragment>
+            );
+          })}
+        </div>
+        <form className='column-inline-form' onSubmit={send} style={top}>
+          <div style={grow}>
+            <input
+              style={wide}
+              data-testid='encrypted-message-input'
+              placeholder='Write an encrypted message'
+              aria-label='Write an encrypted message'
+              value={text}
+              onChange={onText}
+            />
+          </div>
+          <Button type='submit' compact data-testid='encrypted-send-btn'>
+            Send
           </Button>
         </form>
-        {!room &&
-          rooms.map((r) => (
-            <p key={r.id} style={{ marginBottom: 8 }}>
-              <Button
-                // eslint-disable-next-line react/jsx-no-bind
-                onClick={() => {
-                  open(r.id);
-                }}
-                secondary
-                compact
-                data-testid='encrypted-room'
-              >
-                {r.invited ? 'Accept: ' : ''}
-                {r.others.join(', ')}
-              </Button>
-            </p>
-          ))}
-        {room && (
-          <>
-            <div data-testid='encrypted-messages'>
-              {shown.map((m) => (
-                <p key={m.key} style={{ marginBottom: 8 }}>
-                  <strong>{m.mine ? 'You' : m.sender}</strong>:{' '}
-                  {m.body ?? <em>Unable to decrypt</em>}
-                </p>
-              ))}
+        <form className='column-inline-form' onSubmit={start}>
+          <div style={grow}>
+            <input
+              style={wide}
+              data-testid='encrypted-handle-input'
+              placeholder='Add user@domain'
+              aria-label='Add user@domain'
+              value={handle}
+              onChange={onHandle}
+            />
+          </div>
+          <Button
+            type='submit'
+            secondary
+            compact
+            data-testid='encrypted-handle-btn'
+          >
+            Add
+          </Button>
+        </form>
+      </>
+    ) : (
+      <>
+        <form className='column-inline-form' onSubmit={start} style={top}>
+          <div style={grow}>
+            <input
+              style={wide}
+              data-testid='encrypted-handle-input'
+              placeholder='user@domain, alice.bsky.social or @user:server'
+              aria-label='user@domain, alice.bsky.social or @user:server'
+              value={handle}
+              onChange={onHandle}
+            />
+          </div>
+          <Button type='submit' compact data-testid='encrypted-handle-btn'>
+            Chat
+          </Button>
+        </form>
+        {rooms.map((r) => (
+          <button
+            key={r.id}
+            type='button'
+            className='conversation focusable'
+            style={item}
+            // eslint-disable-next-line react/jsx-no-bind
+            onClick={() => {
+              open(r.id);
+            }}
+            data-testid='encrypted-room'
+          >
+            <div className='conversation__avatar'>
+              <div style={initial}>
+                {(r.others[0] ?? '?').replace(/^@/, '').charAt(0)}
+              </div>
             </div>
-            <form onSubmit={send} style={row}>
-              <input
-                className='setting-text'
-                data-testid='encrypted-message-input'
-                placeholder='Write an encrypted message'
-                value={text}
-                onChange={onText}
-              />
-              <Button type='submit' compact data-testid='encrypted-send-btn'>
-                Send
-              </Button>
-            </form>
-          </>
+            <div className='conversation__content'>
+              <div className='conversation__content__names'>
+                <strong style={primary}>{r.others.join(', ')}</strong>
+              </div>
+              <div style={secondary}>
+                {r.invited ? 'Invitation: open to accept' : 'Encrypted chat'}
+              </div>
+            </div>
+          </button>
+        ))}
+        {rooms.length === 0 && (
+          <div className='empty-column-indicator'>
+            No encrypted chats yet. Start one with someone above.
+          </div>
         )}
-        {!room && chat.recoveryKey() && (
-          <details>
+        {chat.recoveryKey() && (
+          <details style={pad}>
             <summary>Recovery key</summary>
             <code data-testid='encrypted-recovery-key'>
               {chat.recoveryKey()}
@@ -270,17 +412,12 @@ const Encrypted: React.FC<{ multiColumn: boolean }> = ({ multiColumn }) => {
         title={intl.formatMessage(messages.heading)}
         multiColumn={multiColumn}
       />
-      <div style={pad}>
-        <p style={{ marginBottom: 12, opacity: 0.7 }}>
-          End-to-end encrypted, over this server and ActivityPub.
+      {error && (
+        <p role='alert' data-testid='encrypted-error' style={pad}>
+          Error: {error}
         </p>
-        {error && (
-          <p role='alert' data-testid='encrypted-error' style={row}>
-            Error: {error}
-          </p>
-        )}
-        {body}
-      </div>
+      )}
+      {body}
       <Helmet>
         <title>{intl.formatMessage(messages.heading)}</title>
         <meta name='robots' content='noindex' />

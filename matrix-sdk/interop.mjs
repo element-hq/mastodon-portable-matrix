@@ -2,7 +2,7 @@
  * One side of a room shared across networks through the bridge: a new
  * account on server b of the rig signs in, waits on the Encrypted column to
  * be invited (by someone on atproto or Matrix, say), accepts, and says
- * hello. Prints its Matrix ID first, for whoever invites it.
+ * hello. Prints its handle first, for whoever invites it.
  *
  *   PLAYWRIGHT=path/to/node_modules/playwright [HEADED=1] [SHOTS=dir] [KEEP=1] node matrix-sdk/interop.mjs
  *
@@ -23,7 +23,7 @@ const script = path.join(import.meta.dirname, '../portable/new-account.sh');
 
 const account = JSON.parse(execFileSync(script, ['b'], { encoding: 'utf8' }));
 const [name, domain] = account.acct.split('@');
-console.log(`account @${name}=${domain}:activitypub.invalid`);
+console.log(`account @${name}@${domain}`);
 
 const browser = await chromium.launch({ headless: !process.env.HEADED });
 const context = await browser.newContext({

@@ -106,7 +106,11 @@ Rails.application.routes.draw do
       resource :inbox, only: [:create]
       resources :collections, only: [:show], as: :actor_collections, constraints: { id: Regexp.union(ActivityPub::CollectionsController::SUPPORTED_COLLECTIONS) }
       resource :followers_synchronization, only: [:show]
-      resource :portable_devices, only: [:show]
+      post 'outbox', to: 'portable#outbox'
+      get 'messages', to: 'portable#messages'
+      get 'messages/seek', to: 'portable#seek'
+      get 'portable_devices', to: 'portable#devices'
+      get 'key_packages', to: 'portable#key_packages'
       resources :quote_authorizations, only: [:show]
     end
   end

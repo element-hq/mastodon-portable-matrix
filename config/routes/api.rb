@@ -118,12 +118,9 @@ namespace :api, format: false do
     resources :markers, only: [:index, :create]
 
     scope path: 'portable', controller: :portable, constraints: { id: %r{[^/]+} } do
-      get 'devices', action: :devices
-      put 'devices/:id', action: :put_device
       get 'account_data/:id', action: :account_data
       put 'account_data/:id', action: :put_account_data
-      get 'letters', action: :letters
-      post 'letters', action: :send_letter
+      post 'proxy', action: :proxy
     end
 
     resource :profile, only: [:show, :update] do

@@ -23,6 +23,8 @@ class ActivityPub::ActorSerializer < ActivityPub::Serializer
   attribute :interaction_policy
   attribute :featured_collections
   attribute :portable_devices, if: -> { object.local? && !object.instance_actor? }
+  attribute :key_packages, if: -> { object.local? && !object.instance_actor? }
+  attribute :messages, if: -> { object.local? && !object.instance_actor? }
 
   has_one :keypair, key: :public_key, serializer: ActivityPub::PublicKeySerializer
 
@@ -38,6 +40,11 @@ class ActivityPub::ActorSerializer < ActivityPub::Serializer
     include RoutingHelper
 
     attributes :shared_inbox
+    attribute :proxy_url, key: :proxyUrl
+
+    def proxy_url
+      "#{root_url}api/v1/portable/proxy"
+    end
 
     def shared_inbox
       inbox_url
@@ -99,6 +106,14 @@ class ActivityPub::ActorSerializer < ActivityPub::Serializer
 
   def portable_devices
     "#{ActivityPub::TagManager.instance.uri_for(object)}/portable_devices"
+  end
+
+  def key_packages
+    "#{ActivityPub::TagManager.instance.uri_for(object)}/key_packages"
+  end
+
+  def messages
+    "#{ActivityPub::TagManager.instance.uri_for(object)}/messages"
   end
 
   def featured

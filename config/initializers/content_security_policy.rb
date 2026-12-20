@@ -30,7 +30,9 @@ Rails.application.config.content_security_policy do |p|
   p.child_src  :self, :blob, assets_host
   p.worker_src :self, :blob, assets_host
 
-  p.connect_src :self, :data, :blob, *media_hosts, Rails.configuration.x.streaming_api_base_url
+  # Hadron chats with a bridge (PORTABLE.md) look atproto identities up.
+  portable_hosts = ENV['PORTABLE_BRIDGE'].present? ? [ENV.fetch('PORTABLE_PLC', 'https://plc.directory'), ENV.fetch('PORTABLE_ATPROTO', 'https://public.api.bsky.app')] : []
+  p.connect_src :self, :data, :blob, *media_hosts, Rails.configuration.x.streaming_api_base_url, *portable_hosts
   p.script_src  :self, assets_host, "'wasm-unsafe-eval'"
   p.frame_src   :self, :https
   p.style_src   :self, assets_host

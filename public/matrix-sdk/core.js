@@ -89291,14 +89291,13 @@ async function uniffiInitAsync() {
 
 // core.ts
 var DOMAIN = "activitypub.invalid";
+var ATPROTO_DOMAIN = "plc.atproto.invalid";
 var NO_HOMESERVER = "http://127.0.0.1:9";
-var userOf = (peer) => {
-  if (peer.startsWith("@") && !peer.slice(1).includes("@"))
-    return peer;
-  const [name, domain] = peer.replace(/^@/, "").toLowerCase().split("@");
-  return `@${name}=${(domain ?? "").replace(":", "/")}:${DOMAIN}`;
+var userOf = (acct) => {
+  const [name, domain] = acct.replace(/^@/, "").toLowerCase().split("@");
+  return `@${name}.${(domain ?? "").replace(":", "/")}:${DOMAIN}`;
 };
-var handleOf = (userId) => userId.endsWith(`:${DOMAIN}`) ? userId.slice(1, -DOMAIN.length - 1).replace("=", "@").replace("/", ":") : userId;
+var handleOf = (userId) => userId.endsWith(`:${DOMAIN}`) ? userId.slice(1, -DOMAIN.length - 1).replace(".", "@").replace("/", ":") : userId;
 function deviceIdFor(acct) {
   const key = `tachyon-activitypub-device:${acct}`;
   let id = localStorage.getItem(key);
@@ -89383,6 +89382,39 @@ async function begin(options) {
   const listeners = /* @__PURE__ */ new Set();
   const onChange = () => listeners.forEach((listener) => listener());
   const me = userOf(acct);
+  const trimmed = (url) => url.replace(/\/$/, "");
+  const plc = trimmed(options.plc ?? "https://plc.directory");
+  const atproto = trimmed(options.atproto ?? "https://public.api.bsky.app");
+  const names = /* @__PURE__ */ new Map();
+  const nameOf = (userId) => {
+    if (!userId.endsWith(`:${ATPROTO_DOMAIN}`))
+      return handleOf(userId);
+    const known = names.get(userId);
+    if (known === void 0) {
+      names.set(userId, userId);
+      void fetch(`${plc}/did:plc:${userId.slice(1).split(":")[0]}`).then((r) => r.json()).then((doc) => {
+        const handle = doc.alsoKnownAs?.[0]?.replace(/^at:\/\//, "");
+        if (handle) {
+          names.set(userId, `@${handle}`);
+          onChange();
+        }
+      }).catch(() => {
+      });
+    }
+    return known ?? userId;
+  };
+  const resolve = async (peer) => {
+    const name = peer.trim().replace(/^@/, "");
+    if (name.includes("@"))
+      return userOf(name);
+    if (peer.trim().startsWith("@") && name.includes(":"))
+      return peer.trim();
+    const url = `${atproto}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(name)}`;
+    const { did } = await (await fetch(url)).json();
+    if (!did?.startsWith("did:plc:"))
+      throw new Error(`No one is ${name}`);
+    return `@${did.slice("did:plc:".length)}:${ATPROTO_DOMAIN}`;
+  };
   const client = await new ClientBuilder().indexeddbStore(new IndexedDbStoreBuilder(`tachyon-activitypub-${acct}`)).autoEnableCrossSigning(false).homeserverUrl(NO_HOMESERVER).build();
   await client.restoreSession({
     accessToken: "activitypub",
@@ -89393,12 +89425,7 @@ async function begin(options) {
     oauthData: void 0,
     slidingSyncVersion: 2 /* Stable */
   });
-  await client.photonConnectActivitypub(
-    server,
-    acct,
-    token,
-    options.bridge
-  );
+  await client.photonConnectActivitypub(server, acct, token, options.bridge);
   client.photonSetArbiterRooms(false);
   const syncService = await client.syncService().withOfflineMode().finish();
   syncService.roomListService();
@@ -89460,7 +89487,7 @@ async function begin(options) {
       for (const m of chunk) {
         const tag = m.membership.tag;
         if (m.userId !== me && (tag === "Join" || tag === "Invite")) {
-          out.push(handleOf(m.userId));
+          out.push(m.userId);
         }
       }
     }
@@ -89484,8 +89511,8 @@ async function begin(options) {
           invited,
           // An invite carries the inviter, not the member list.
           others: invited ? [(await room.inviter())?.userId].flatMap(
-            (u) => u ? [handleOf(u)] : []
-          ) : await others(room.id()).catch(() => [])
+            (u) => u ? [nameOf(u)] : []
+          ) : (await others(room.id()).catch(() => [])).map(nameOf)
         });
       }
       return out;
@@ -89517,7 +89544,7 @@ async function begin(options) {
         }
         out.push({
           key: item.uniqueId().id,
-          sender: handleOf(event.sender),
+          sender: nameOf(event.sender),
           mine: event.isOwn,
           body,
           ts: Number(event.timestamp)
@@ -89540,26 +89567,27 @@ async function begin(options) {
     },
     typing: (roomId) => timelines.get(roomId)?.typing ?? [],
     async chatWith(peer) {
-      for (const room of await chat.rooms()) {
-        if (room.others.length === 1 && room.others[0] === peer)
-          return room.id;
+      const user = await resolve(peer);
+      for (const room of client.rooms()) {
+        if (room.membership() !== 1 /* Joined */)
+          continue;
+        const members = await others(room.id()).catch(() => []);
+        if (members.length === 1 && members[0] === user)
+          return room.id();
       }
       const roomId = await client.photonCreateRoom(void 0);
-      await client.getRoom(roomId).inviteUserById(userOf(peer));
+      await client.getRoom(roomId).inviteUserById(user);
       await follow(roomId);
       return roomId;
     },
     async invite(roomId, peer) {
-      await client.getRoom(roomId).inviteUserById(userOf(peer));
+      await client.getRoom(roomId).inviteUserById(await resolve(peer));
       onChange();
     },
     async canChat(peer) {
-      if (userOf(peer) === peer)
-        return Boolean(options.bridge);
-      const url = `${server}/api/v1/portable/devices?acct=${encodeURIComponent(peer.replace(/^@/, ""))}`;
       try {
-        const listed = await (await fetch(url, { headers: { authorization: `Bearer ${token}` } })).json();
-        return listed.length > 0;
+        const user = await resolve(peer);
+        return user.endsWith(`:${DOMAIN}`) || Boolean(options.bridge);
       } catch {
         return false;
       }

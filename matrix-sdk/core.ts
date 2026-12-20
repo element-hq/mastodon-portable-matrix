@@ -35,24 +35,25 @@ import {
 
 /** The server name of every ActivityPub user's Matrix id (SDK: `activitypub::DOMAIN`). */
 const DOMAIN = 'activitypub.invalid';
+/** The server name of every atproto user's Matrix id (SDK: `atproto::DOMAIN`). */
+const ATPROTO_DOMAIN = 'plc.atproto.invalid';
 /** No homeserver: nothing listens here. */
 const NO_HOMESERVER = 'http://127.0.0.1:9';
 
 /*
- * People are handles (user@domain) to the app and Matrix IDs to the SDK.
- * Someone on another network, reached through the bridge, is a Matrix ID
- * (@user:server) to both.
+ * People are handles (user@domain) to the app and Matrix IDs to the SDK:
+ * alice@example.social is @alice.example.social:activitypub.invalid (the
+ * first dot ends the name, as in the SDK's `user_of_acct`).
  */
-const userOf = (peer: string) => {
-  if (peer.startsWith('@') && !peer.slice(1).includes('@')) return peer;
-  const [name, domain] = peer.replace(/^@/, '').toLowerCase().split('@');
-  return `@${name}=${(domain ?? '').replace(':', '/')}:${DOMAIN}`;
+const userOf = (acct: string) => {
+  const [name, domain] = acct.replace(/^@/, '').toLowerCase().split('@');
+  return `@${name}.${(domain ?? '').replace(':', '/')}:${DOMAIN}`;
 };
 const handleOf = (userId: string) =>
   userId.endsWith(`:${DOMAIN}`)
     ? userId
         .slice(1, -DOMAIN.length - 1)
-        .replace('=', '@')
+        .replace('.', '@')
         .replace('/', ':')
     : userId;
 
@@ -155,6 +156,50 @@ async function begin(options: Options): Promise<Chat> {
   const listeners = new Set<() => void>();
   const onChange = () => listeners.forEach((listener) => listener());
   const me = userOf(acct);
+  const trimmed = (url: string) => url.replace(/\/$/, '');
+  const plc = trimmed(options.plc ?? 'https://plc.directory');
+  const atproto = trimmed(options.atproto ?? 'https://public.api.bsky.app');
+
+  /*
+   * How to show someone: an ActivityPub user by handle, an atproto user by
+   * theirs once the PLC directory has said what it is (their Matrix ID
+   * until then), anyone else by Matrix ID.
+   */
+  // ponytail: the handle is the DID document's word; check that the handle
+  // leads back to the DID before trusting it for more than display.
+  const names = new Map<string, string>();
+  const nameOf = (userId: string) => {
+    if (!userId.endsWith(`:${ATPROTO_DOMAIN}`)) return handleOf(userId);
+    const known = names.get(userId);
+    if (known === undefined) {
+      names.set(userId, userId);
+      void fetch(`${plc}/did:plc:${userId.slice(1).split(':')[0]}`)
+        .then((r) => r.json())
+        .then((doc: { alsoKnownAs?: string[] }) => {
+          const handle = doc.alsoKnownAs?.[0]?.replace(/^at:\/\//, '');
+          if (handle) {
+            names.set(userId, `@${handle}`);
+            onChange();
+          }
+        })
+        .catch(() => {});
+    }
+    return known ?? userId;
+  };
+
+  /*
+   * Who a typed name means: user@domain, a Matrix ID (@user:server), or an
+   * atproto handle (alice.bsky.social); the last two need a bridge.
+   */
+  const resolve = async (peer: string) => {
+    const name = peer.trim().replace(/^@/, '');
+    if (name.includes('@')) return userOf(name);
+    if (peer.trim().startsWith('@') && name.includes(':')) return peer.trim();
+    const url = `${atproto}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(name)}`;
+    const { did } = (await (await fetch(url)).json()) as { did?: string };
+    if (!did?.startsWith('did:plc:')) throw new Error(`No one is ${name}`);
+    return `@${did.slice('did:plc:'.length)}:${ATPROTO_DOMAIN}`;
+  };
   // ponytail: the store is not encrypted at rest (no passphrase); it would
   // sit in the same origin's storage as the store anyway. Key it from the
   // OS keychain on native.
@@ -252,6 +297,7 @@ async function begin(options: Options): Promise<Chat> {
     return entry;
   }
 
+  /** The Matrix IDs of everyone in the room but us. */
   async function others(roomId: string): Promise<string[]> {
     const room = client.getRoom(roomId);
     if (!room) return [];
@@ -263,7 +309,7 @@ async function begin(options: Options): Promise<Chat> {
       for (const m of chunk) {
         const tag = (m.membership as { tag?: string }).tag;
         if (m.userId !== me && (tag === 'Join' || tag === 'Invite')) {
-          out.push(handleOf(m.userId));
+          out.push(m.userId);
         }
       }
     }
@@ -293,9 +339,9 @@ async function begin(options: Options): Promise<Chat> {
           // An invite carries the inviter, not the member list.
           others: invited
             ? [(await room.inviter())?.userId].flatMap((u) =>
-                u ? [handleOf(u)] : [],
+                u ? [nameOf(u)] : [],
               )
-            : await others(room.id()).catch(() => []),
+            : (await others(room.id()).catch(() => [])).map(nameOf),
         });
       }
       return out;
@@ -326,7 +372,7 @@ async function begin(options: Options): Promise<Chat> {
         }
         out.push({
           key: item.uniqueId().id,
-          sender: handleOf(event.sender),
+          sender: nameOf(event.sender),
           mine: event.isOwn,
           body,
           ts: Number(event.timestamp),
@@ -355,30 +401,29 @@ async function begin(options: Options): Promise<Chat> {
     typing: (roomId) => timelines.get(roomId)?.typing ?? [],
 
     async chatWith(peer) {
-      for (const room of await chat.rooms()) {
-        if (room.others.length === 1 && room.others[0] === peer) return room.id;
+      const user = await resolve(peer);
+      for (const room of client.rooms()) {
+        if (room.membership() !== Membership.Joined) continue;
+        const members = await others(room.id()).catch(() => []);
+        if (members.length === 1 && members[0] === user) return room.id();
       }
       const roomId = await client.photonCreateRoom(undefined);
-      await client.getRoom(roomId)!.inviteUserById(userOf(peer));
+      await client.getRoom(roomId)!.inviteUserById(user);
       await follow(roomId);
       return roomId;
     },
 
     async invite(roomId, peer) {
-      await client.getRoom(roomId)!.inviteUserById(userOf(peer));
+      await client.getRoom(roomId)!.inviteUserById(await resolve(peer));
       onChange();
     },
 
     async canChat(peer) {
-      // ponytail: taken on trust; the invite fails if the bridge cannot
-      // find them.
-      if (userOf(peer) === peer) return Boolean(options.bridge);
-      const url = `${server}/api/v1/portable/devices?acct=${encodeURIComponent(peer.replace(/^@/, ''))}`;
+      // ponytail: anyone who can be named is taken on trust; the invite
+      // fails if they have no keys.
       try {
-        const listed = (await (
-          await fetch(url, { headers: { authorization: `Bearer ${token}` } })
-        ).json()) as unknown[];
-        return listed.length > 0;
+        const user = await resolve(peer);
+        return user.endsWith(`:${DOMAIN}`) || Boolean(options.bridge);
       } catch {
         return false;
       }

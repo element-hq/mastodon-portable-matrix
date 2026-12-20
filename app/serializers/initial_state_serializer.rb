@@ -124,6 +124,8 @@ class InitialStateSerializer < ActiveModel::Serializer
       status_page_url: Setting.status_page_url,
       streaming_api_base_url: Rails.configuration.x.streaming_api_base_url,
       portable_bridge: ENV.fetch('PORTABLE_BRIDGE', nil),
+      portable_plc: ENV.fetch('PORTABLE_PLC', nil),
+      portable_atproto: ENV.fetch('PORTABLE_ATPROTO', nil),
       title: instance_presenter.title,
       landing_page: Setting.landing_page,
       trends_enabled: Setting.trends,

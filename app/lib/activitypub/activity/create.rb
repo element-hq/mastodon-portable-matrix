@@ -19,12 +19,12 @@ class ActivityPub::Activity::Create < ActivityPub::Activity
   # A hadron to-device message (PORTABLE.md): kept for each local account it
   # is addressed to, under the name of whoever signed the delivery.
   def portable_letter
-    body = @object['content']
-    return reject_payload! unless body.is_a?(String) && body.bytesize <= PortableRecord::MAX_BODY
+    body = @json.to_json
+    return reject_payload! unless @json['id'].is_a?(String) && @object['content'].is_a?(String) && body.bytesize <= 2 * PortableRecord::MAX_BODY
 
     as_array(@object['to']).first(20).each do |uri|
       recipient = account_from_uri(uri) if ActivityPub::TagManager.instance.local_uri?(uri)
-      PortableLetter.deliver!(recipient, @account.acct, body) if recipient&.local?
+      PortableLetter.deliver!(recipient, @account.acct, body, @json['id']) if recipient&.local?
     end
   end
 

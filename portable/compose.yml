@@ -9,6 +9,7 @@ x-code: &code
   - ../db/migrate:/opt/mastodon/db/migrate:ro
   - ../portable:/opt/mastodon/portable:ro
   - ../portable/rig.rb:/opt/mastodon/config/initializers/zz_portable_rig.rb:ro
+  - ../config/initializers/content_security_policy.rb:/opt/mastodon/config/initializers/content_security_policy.rb:ro
   - ../public/matrix-sdk:/opt/mastodon/public/matrix-sdk:ro
   - ../public/packs:/opt/mastodon/public/packs:ro
 
@@ -27,7 +28,7 @@ services:
   a-web: &a
     image: ghcr.io/mastodon/mastodon:v4.7.9
     env_file: env
-    environment: [LOCAL_DOMAIN=a.masto.localhost, DB_NAME=mastodon_a, REDIS_HOST=a-redis, PORTABLE_BRIDGE=bridge@a.masto.localhost]
+    environment: [LOCAL_DOMAIN=a.masto.localhost, DB_NAME=mastodon_a, REDIS_HOST=a-redis, PORTABLE_BRIDGE=bridge@a.masto.localhost, "PORTABLE_PLC=http://localhost:3001", "PORTABLE_ATPROTO=http://localhost:3000"]
     command: bundle exec puma -C config/puma.rb
     volumes: *code
     depends_on: {db: {condition: service_healthy}, caddy: {condition: service_started}}
@@ -44,7 +45,7 @@ services:
   b-web: &b
     image: ghcr.io/mastodon/mastodon:v4.7.9
     env_file: env
-    environment: [LOCAL_DOMAIN=b.masto.localhost, DB_NAME=mastodon_b, REDIS_HOST=b-redis, PORTABLE_BRIDGE=bridge@a.masto.localhost]
+    environment: [LOCAL_DOMAIN=b.masto.localhost, DB_NAME=mastodon_b, REDIS_HOST=b-redis, PORTABLE_BRIDGE=bridge@a.masto.localhost, "PORTABLE_PLC=http://localhost:3001", "PORTABLE_ATPROTO=http://localhost:3000"]
     command: bundle exec puma -C config/puma.rb
     volumes: *code
     depends_on: {db: {condition: service_healthy}, caddy: {condition: service_started}}

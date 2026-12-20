@@ -15,21 +15,29 @@ export interface Options {
    * Matrix users (and whoever else it bridges), named by their Matrix ID.
    */
   bridge?: string;
+  /**
+   * Where atproto identities are looked up, for people reached through the
+   * bridge: a PLC directory (a DID's handle) and an XRPC host that
+   * resolves handles. The public ones by default.
+   */
+  plc?: string;
+  atproto?: string;
 }
 
 export interface RoomInfo {
   id: string;
   invited: boolean;
   /**
-   * Everyone in the room but us (for an invite, the inviter): a handle
-   * (user@domain).
+   * Everyone in the room but us (for an invite, the inviter), as shown: a
+   * handle (user@domain, or an atproto user's own handle) or a
+   * Matrix ID.
    */
   others: string[];
 }
 
 export interface Message {
   key: string;
-  /** The sender's handle. */
+  /** The sender, as shown. */
   sender: string;
   mine: boolean;
   /** Undefined for a message this device cannot decrypt. */
@@ -52,11 +60,14 @@ export interface Chat {
   setTyping(roomId: string, typing: boolean): void;
   /** Handles of the others typing in the room now. */
   typing(roomId: string): string[];
-  /** The room we share with just `peer` (a handle), made if need be. */
+  /**
+   * The room we share with just `peer`, made if need be. `peer` is what
+   * someone typed: user@domain, a Matrix ID or an atproto handle.
+   */
   chatWith(peer: string): Promise<string>;
-  /** Add `peer` (a handle) to a room we are in. */
+  /** Add `peer` to a room we are in. */
   invite(roomId: string, peer: string): Promise<void>;
-  /** Whether `peer` (a handle) can be reached. */
+  /** Whether `peer` can be reached. */
   canChat(peer: string): Promise<boolean>;
   /**
    * Whether the account already has an identity, made on another device,
