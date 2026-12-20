@@ -20,6 +20,8 @@ import CollectionsIcon from '@/material-icons/400-24px/category.svg?react';
 import HomeActiveIcon from '@/material-icons/400-24px/home-fill.svg?react';
 import HomeIcon from '@/material-icons/400-24px/home.svg?react';
 import InfoIcon from '@/material-icons/400-24px/info.svg?react';
+import LockActiveIcon from '@/material-icons/400-24px/lock-fill.svg?react';
+import LockIcon from '@/material-icons/400-24px/lock.svg?react';
 import NotificationsActiveIcon from '@/material-icons/400-24px/notifications-fill.svg?react';
 import NotificationsIcon from '@/material-icons/400-24px/notifications.svg?react';
 import PersonAddActiveIcon from '@/material-icons/400-24px/person_add-fill.svg?react';
@@ -80,6 +82,7 @@ const messages = defineMessages({
   direct: { id: 'navigation_bar.direct', defaultMessage: 'Private mentions' },
   favourites: { id: 'navigation_bar.favourites', defaultMessage: 'Favorites' },
   bookmarks: { id: 'navigation_bar.bookmarks', defaultMessage: 'Bookmarks' },
+  encrypted: { id: 'navigation_bar.encrypted', defaultMessage: 'Encrypted' },
   collections: {
     id: 'navigation_bar.collections',
     defaultMessage: 'Collections',
@@ -348,6 +351,16 @@ export const NavigationPanel: React.FC<{ multiColumn?: boolean }> = ({
                 iconComponent={StarIcon}
                 activeIconComponent={StarActiveIcon}
                 text={intl.formatMessage(messages.favourites)}
+              />
+            </li>
+            <li>
+              <ColumnLink
+                transparent
+                to='/encrypted'
+                icon='lock'
+                iconComponent={LockIcon}
+                activeIconComponent={LockActiveIcon}
+                text={intl.formatMessage(messages.encrypted)}
               />
             </li>
             <li>

@@ -1,0 +1,71 @@
+/*
+ * The plain-data surface of the encrypted chat core (`matrix-sdk/core.ts`),
+ * which is bundled apart from the app and imported at runtime.
+ */
+
+export interface Options {
+  /** This server, `https://example.social`. */
+  server: string;
+  /** The signed-in account's handle, `alice@example.social`. */
+  acct: string;
+  /** The web client's API token. */
+  token: string;
+}
+
+export interface RoomInfo {
+  id: string;
+  invited: boolean;
+  /**
+   * Everyone in the room but us (for an invite, the inviter): a handle
+   * (user@domain).
+   */
+  others: string[];
+}
+
+export interface Message {
+  key: string;
+  /** The sender's handle. */
+  sender: string;
+  mine: boolean;
+  /** Undefined for a message this device cannot decrypt. */
+  body: string | undefined;
+  ts: number;
+}
+
+export interface Chat {
+  /**
+   * Call `listener` whenever rooms or messages may have changed, until the
+   * returned function is called.
+   */
+  subscribe(listener: () => void): () => void;
+  rooms(): Promise<RoomInfo[]>;
+  /** Join the room if we are invited, and start following its timeline. */
+  open(roomId: string): Promise<void>;
+  messages(roomId: string): Message[];
+  send(roomId: string, text: string): Promise<void>;
+  /** Say whether we are typing in the room. */
+  setTyping(roomId: string, typing: boolean): void;
+  /** Handles of the others typing in the room now. */
+  typing(roomId: string): string[];
+  /** The room we share with just `peer` (a handle), made if need be. */
+  chatWith(peer: string): Promise<string>;
+  /** Add `peer` (a handle) to a room we are in. */
+  invite(roomId: string, peer: string): Promise<void>;
+  /** Whether `peer` (a handle) can be reached. */
+  canChat(peer: string): Promise<boolean>;
+  /**
+   * Whether the account already has an identity, made on another device,
+   * that this device must be given before it can do anything.
+   */
+  locked(): boolean;
+  /**
+   * Take on the account's identity with its recovery key. Without a key,
+   * start a new identity instead: the account's other devices, and the chats
+   * they are in, are left behind.
+   */
+  unlock(recoveryKey?: string): Promise<void>;
+  /** What another device of this account needs to `unlock`. */
+  recoveryKey(): string | undefined;
+}
+
+export interface Core { start(options: Options): Promise<Chat> }

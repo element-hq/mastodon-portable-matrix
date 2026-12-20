@@ -9,6 +9,7 @@ x-code: &code
   - ../db/migrate:/opt/mastodon/db/migrate:ro
   - ../portable:/opt/mastodon/portable:ro
   - ../public/matrix-sdk:/opt/mastodon/public/matrix-sdk:ro
+  - ../public/packs:/opt/mastodon/public/packs:ro
 
 services:
   db:

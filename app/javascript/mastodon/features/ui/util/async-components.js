@@ -130,6 +130,10 @@ export function FollowedTags () {
   return import('../../followed_tags');
 }
 
+export function Encrypted () {
+  return import('../../encrypted');
+}
+
 export function BookmarkedStatuses () {
   return import('../../bookmarked_statuses');
 }
