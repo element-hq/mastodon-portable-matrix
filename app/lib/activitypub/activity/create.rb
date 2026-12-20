@@ -9,10 +9,24 @@ class ActivityPub::Activity::Create < ActivityPub::Activity
 
     dereference_object!
 
+    return portable_letter if @object.is_a?(Hash) && equals_or_includes?(@object['type'], 'Letter')
+
     create_status
   end
 
   private
+
+  # A hadron to-device message (PORTABLE.md): kept for each local account it
+  # is addressed to, under the name of whoever signed the delivery.
+  def portable_letter
+    body = @object['content']
+    return reject_payload! unless body.is_a?(String) && body.bytesize <= PortableRecord::MAX_BODY
+
+    as_array(@object['to']).first(20).each do |uri|
+      recipient = account_from_uri(uri) if ActivityPub::TagManager.instance.local_uri?(uri)
+      PortableLetter.deliver!(recipient, @account.acct, body) if recipient&.local?
+    end
+  end
 
   def create_status
     return reject_payload! if unsupported_object_type? || non_matching_uri_hosts?(@account.uri, object_uri) || tombstone_exists?

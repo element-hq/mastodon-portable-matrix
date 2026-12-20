@@ -1,0 +1,59 @@
+# A rig, not a deployment: two patched Mastodon servers (a and b) from the
+# stock image with this checkout's code mounted over it. See ../PORTABLE.md.
+name: masto-portable
+
+x-code: &code
+  - ../app:/opt/mastodon/app:ro
+  - ../config/routes.rb:/opt/mastodon/config/routes.rb:ro
+  - ../config/routes:/opt/mastodon/config/routes:ro
+  - ../db/migrate:/opt/mastodon/db/migrate:ro
+  - ../portable:/opt/mastodon/portable:ro
+  - ../public/matrix-sdk:/opt/mastodon/public/matrix-sdk:ro
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment: [POSTGRES_PASSWORD=postgres]
+    healthcheck: {test: [CMD, pg_isready, -U, postgres], interval: 2s}
+  caddy:
+    image: caddy:2.11.4
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy:/data]
+    ports: ['127.0.0.1:443:443', '127.0.0.1:3080:3080', '127.0.0.1:3081:3081']
+    networks: {default: {aliases: [a.masto.localhost, b.masto.localhost]}}
+  a-redis:
+    image: redis:7.0-alpine
+  a-web: &a
+    image: ghcr.io/mastodon/mastodon:v4.7.9
+    env_file: env
+    environment: [LOCAL_DOMAIN=a.masto.localhost, DB_NAME=mastodon_a, REDIS_HOST=a-redis]
+    command: bundle exec puma -C config/puma.rb
+    volumes: *code
+    depends_on: {db: {condition: service_healthy}, caddy: {condition: service_started}}
+  a-sidekiq:
+    <<: *a
+    command: bundle exec sidekiq -c 5
+  a-streaming:
+    image: ghcr.io/mastodon/mastodon-streaming:v4.7.9
+    env_file: env
+    environment: [DB_NAME=mastodon_a, REDIS_HOST=a-redis]
+    command: node ./streaming/index.js
+  b-redis:
+    image: redis:7.0-alpine
+  b-web: &b
+    image: ghcr.io/mastodon/mastodon:v4.7.9
+    env_file: env
+    environment: [LOCAL_DOMAIN=b.masto.localhost, DB_NAME=mastodon_b, REDIS_HOST=b-redis]
+    command: bundle exec puma -C config/puma.rb
+    volumes: *code
+    depends_on: {db: {condition: service_healthy}, caddy: {condition: service_started}}
+  b-sidekiq:
+    <<: *b
+    command: bundle exec sidekiq -c 5
+  b-streaming:
+    image: ghcr.io/mastodon/mastodon-streaming:v4.7.9
+    env_file: env
+    environment: [DB_NAME=mastodon_b, REDIS_HOST=b-redis]
+    command: node ./streaming/index.js
+
+volumes:
+  caddy:

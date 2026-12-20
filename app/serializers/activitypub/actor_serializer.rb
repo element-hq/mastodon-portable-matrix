@@ -9,7 +9,7 @@ class ActivityPub::ActorSerializer < ActivityPub::Serializer
   context_extensions :manually_approves_followers, :featured, :also_known_as,
                      :moved_to, :property_value, :discoverable, :suspended,
                      :memorial, :indexable, :attribution_domains, :profile_settings,
-                     :interaction_policies, :actor_featured_collections
+                     :interaction_policies, :actor_featured_collections, :portable_devices
 
   attributes :id, :webfinger, :type, :following, :followers,
              :inbox, :outbox, :featured, :featured_tags,
@@ -22,6 +22,7 @@ class ActivityPub::ActorSerializer < ActivityPub::Serializer
 
   attribute :interaction_policy
   attribute :featured_collections
+  attribute :portable_devices, if: -> { object.local? && !object.instance_actor? }
 
   has_one :keypair, key: :public_key, serializer: ActivityPub::PublicKeySerializer
 
@@ -94,6 +95,10 @@ class ActivityPub::ActorSerializer < ActivityPub::Serializer
 
   def outbox
     ActivityPub::TagManager.instance.outbox_uri_for(object)
+  end
+
+  def portable_devices
+    "#{ActivityPub::TagManager.instance.uri_for(object)}/portable_devices"
   end
 
   def featured

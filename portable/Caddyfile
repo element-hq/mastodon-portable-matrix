@@ -1,0 +1,29 @@
+# Two Mastodon servers that federate with each other over TLS (Caddy's own
+# CA, which their containers trust), and a plain port for each so that tests
+# on the host need no certificate.
+{
+	local_certs
+	skip_install_trust
+}
+
+(mastodon) {
+	@streaming path /api/v1/streaming /api/v1/streaming/*
+	reverse_proxy @streaming {args[0]}-streaming:4000 {
+		header_up Host {args[0]}.masto.localhost
+		header_up X-Forwarded-Host {args[0]}.masto.localhost
+		header_up X-Forwarded-Proto https
+	}
+	reverse_proxy {args[0]}-web:3000 {
+		header_up Host {args[0]}.masto.localhost
+		header_up X-Forwarded-Host {args[0]}.masto.localhost
+		header_up X-Forwarded-Proto https
+	}
+}
+
+a.masto.localhost, http://:3080 {
+	import mastodon a
+}
+
+b.masto.localhost, http://:3081 {
+	import mastodon b
+}
