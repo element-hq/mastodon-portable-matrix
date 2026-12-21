@@ -4,7 +4,7 @@
  * be invited (by someone on atproto or Matrix, say), accepts, and says
  * hello. Prints its handle first, for whoever invites it.
  *
- *   PLAYWRIGHT=path/to/node_modules/playwright [HEADED=1] [SHOTS=dir] [KEEP=1] node matrix-sdk/interop.mjs
+ *   [NAME=bob] PLAYWRIGHT=path/to/node_modules/playwright [HEADED=1] [SHOTS=dir] [KEEP=1] node matrix-sdk/interop.mjs
  *
  * KEEP=1 leaves the window open, relaying lines typed on stdin as messages
  * ("shot" takes a screenshot instead).
@@ -21,7 +21,7 @@ const SHOTS = process.env.SHOTS;
 const WAIT = 600_000;
 const script = path.join(import.meta.dirname, '../portable/new-account.sh');
 
-const account = JSON.parse(execFileSync(script, ['b'], { encoding: 'utf8' }));
+const account = JSON.parse(execFileSync(script, ['b', process.env.NAME ?? ''], { encoding: 'utf8' }));
 const [name, domain] = account.acct.split('@');
 console.log(`account @${name}@${domain}`);
 
