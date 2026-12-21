@@ -42,6 +42,7 @@ const say = async (text) => {
   await page.getByTestId('encrypted-send-btn').click();
 };
 
+try {
 await page.goto(`https://${domain}/auth/sign_in`);
 await page.locator('#user_email').fill(`${name}@example.com`);
 await page.locator('#user_password').fill(account.password);
@@ -59,6 +60,11 @@ await page.waitForTimeout(5000);
 await say('hello from mastodon');
 console.log('said hello');
 await shot();
+} catch (e) {
+  // A window someone is watching stays open whatever went wrong.
+  if (!process.env.KEEP) throw e;
+  console.log(`failed: ${e.message}`);
+}
 
 if (process.env.KEEP) {
   for await (const line of readline.createInterface({ input: process.stdin })) {
